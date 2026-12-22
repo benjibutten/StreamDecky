@@ -34,6 +34,19 @@ jobs:
         shell: pwsh
         run: dotnet restore $env:SOLUTION_PATH
 
+      - name: Save a dump if the test process crashes
+        # The test runner itself writes no dump for a crash in native code.
+        shell: pwsh
+        run: |
+          $reporting = "HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting"
+          $dumps = "$reporting\LocalDumps\testhost.exe"
+          New-Item $dumps -Force | Out-Null
+          Set-ItemProperty $dumps DumpFolder "$env:RUNNER_TEMP\dumps"
+          Set-ItemProperty $dumps DumpType 1 -Type DWord
+          Set-ItemProperty $reporting Disabled 0 -Type DWord
+          Set-ItemProperty $reporting DontShowUI 1 -Type DWord
+          Set-Service WerSvc -StartupType Manual
+
       - name: Build and run tests
         shell: pwsh
         run: dotnet test $env:SOLUTION_PATH -c Release --no-restore --blame
@@ -45,3 +58,12 @@ jobs:
         run: |
           Get-WinEvent -FilterHashtable @{ LogName = "Application"; ProviderName = ".NET Runtime", "Application Error" } -MaxEvents 5 -ErrorAction SilentlyContinue |
             ForEach-Object { Write-Host "$($_.TimeCreated) $($_.ProviderName)`n$($_.Message)`n" }
+
+      - name: Upload the crash dump
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: test-crash-dump
+          path: ${{ runner.temp }}/dumps/*.dmp
+          if-no-files-found: ignore
+          retention-days: 3
