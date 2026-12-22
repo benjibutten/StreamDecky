@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using AwesomeAssertions;
 using StreamDecky.Models;
 using StreamDecky.Services;
 using StreamDecky.ViewModels;
@@ -216,23 +217,22 @@ public sealed class TextHelperWidgetViewModelTests
     }
 
     [Fact]
-    public void Copy_WorksWithoutRunningTheSpellCheck()
+    public void Copy_ShouldCopyTheText_WhenTheSpellCheckHasNotRun()
     {
-        RunOnStaThread(() =>
+        using var directory = new TemporaryDirectory();
+        string? copied = null;
+        using var widget = new TextHelperWidgetViewModel(
+            new AppSettingsService(directory.Path),
+            trySetClipboardText: text => { copied = text; return true; })
         {
-            using var directory = new TemporaryDirectory();
-            var settings = new AppSettingsService(directory.Path);
-            using var widget = new TextHelperWidgetViewModel(settings)
-            {
-                Text = "raw unchecked text"
-            };
+            Text = "raw unchecked text"
+        };
 
-            widget.CopyCommand.Execute(null);
+        widget.CopyCommand.Execute(null);
 
-            Assert.False(widget.IsStatusError);
-            Assert.Contains("Copied", widget.StatusText);
-            Assert.Equal("raw unchecked text", System.Windows.Clipboard.GetText());
-        });
+        widget.IsStatusError.Should().BeFalse();
+        widget.StatusText.Should().Contain("Copied");
+        copied.Should().Be("raw unchecked text");
     }
 
     [Fact]
@@ -687,30 +687,6 @@ public sealed class TextHelperWidgetViewModelTests
         var settings = new AppSettingsService(path);
         Assert.True(settings.TrySetDeepSeekApiKey(key, out _));
         return settings;
-    }
-
-    private static void RunOnStaThread(Action action)
-    {
-        Exception? failure = null;
-
-        var thread = new Thread(() =>
-        {
-            try
-            {
-                action();
-            }
-            catch (Exception ex)
-            {
-                failure = ex;
-            }
-        });
-
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        Assert.True(thread.Join(TimeSpan.FromSeconds(30)), "The clipboard test timed out.");
-
-        if (failure != null)
-            throw failure;
     }
 
     private static HttpResponseMessage Completion(string content)
