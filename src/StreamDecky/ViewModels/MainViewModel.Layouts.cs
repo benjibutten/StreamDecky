@@ -245,7 +245,7 @@ public partial class MainViewModel
         int? selectedIndex = preferredSelectedIndex ?? SelectedButton?.Index;
 
         CurrentLayout.EnsureButtonCount(Rows, Columns);
-        var configs = CurrentLayout.Buttons;
+        var configs = CurrentLayout.Buttons.Take(ButtonSlots).ToList();
         if (Buttons.Count == configs.Count)
         {
             // Replacing Buttons makes the deck regenerate every cell; rebinding keeps them.
@@ -539,26 +539,23 @@ public partial class MainViewModel
 
     private void RebuildLayoutTargets()
     {
-        LayoutTargets.Clear();
+        var targets = _profile.Pages.Select((page, i) => (page.Id, Label: $"Page {i + 1}: {page.Name}"))
+            .Concat(_profile.VirtualLayouts.Select((layout, i) => (layout.Id, Label: $"Virtual {i + 1}: {layout.Name}")))
+            .ToList();
 
-        for (int i = 0; i < _profile.Pages.Count; i++)
+        // Updated in place: a dropdown bound to the list loses its selection when it is cleared.
+        for (int i = LayoutTargets.Count - 1; i >= 0; i--)
         {
-            var page = _profile.Pages[i];
-            LayoutTargets.Add(new LayoutTargetOption
-            {
-                Id = page.Id,
-                Label = $"Page {i + 1}: {page.Name}"
-            });
+            if (!targets.Any(target => target.Id == LayoutTargets[i].Id))
+                LayoutTargets.RemoveAt(i);
         }
 
-        for (int i = 0; i < _profile.VirtualLayouts.Count; i++)
+        for (int i = 0; i < targets.Count; i++)
         {
-            var layout = _profile.VirtualLayouts[i];
-            LayoutTargets.Add(new LayoutTargetOption
-            {
-                Id = layout.Id,
-                Label = $"Virtual {i + 1}: {layout.Name}"
-            });
+            if (i == LayoutTargets.Count || LayoutTargets[i].Id != targets[i].Id)
+                LayoutTargets.Insert(i, new LayoutTargetOption { Id = targets[i].Id });
+
+            LayoutTargets[i].Label = targets[i].Label;
         }
 
         OnPropertyChanged(nameof(HasVirtualLayouts));

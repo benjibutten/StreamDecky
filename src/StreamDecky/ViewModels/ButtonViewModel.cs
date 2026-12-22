@@ -145,7 +145,16 @@ public partial class ButtonViewModel : ObservableObject
     public string TargetLayoutId
     {
         get => _config.TargetLayoutId;
-        set { _config.TargetLayoutId = value; OnPropertyChanged(); }
+        set
+        {
+            // The target dropdown pushes null when its selected layout leaves the list,
+            // which also happens on the way to another profile.
+            if (value is null)
+                return;
+
+            _config.TargetLayoutId = value;
+            OnPropertyChanged();
+        }
     }
 
     public ButtonShape Shape

@@ -594,7 +594,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     private int FindNextEmptyButtonIndex(int sourceIndex)
     {
-        int total = CurrentLayout.Buttons.Count;
+        int total = ButtonSlots;
         for (int offset = 1; offset < total; offset++)
         {
             int idx = (sourceIndex + offset) % total;
