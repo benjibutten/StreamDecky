@@ -7,6 +7,8 @@
   run StreamDecky.
 - **A smaller grid no longer deletes buttons.** Buttons that do not fit are
   hidden, and return when you enlarge the grid.
+- **The buttons in the overlay stay on the screen.** They stop at the edge when you
+  drag them, and buttons that had ended up outside it are moved back.
 - **Switch Layout buttons keep their target** when you add or rename pages and
   virtual layouts.
 - **StreamDecky stops instead of typing into the wrong window.** If the program

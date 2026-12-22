@@ -182,6 +182,7 @@ public partial class OverlayWindow : Window
         // The gamepad cursor starts on a button; without a gamepad the editor's selection is left alone.
         if (_viewModel.GamepadSupportEnabled)
             EnsureOverlaySelection();
+        Dispatcher.BeginInvoke(new Action(ClampButtonGridToBounds), System.Windows.Threading.DispatcherPriority.Loaded);
         Dispatcher.BeginInvoke(new Action(ClampQuickTextPanelToBounds), System.Windows.Threading.DispatcherPriority.Loaded);
         Dispatcher.BeginInvoke(new Action(ClampFormsPanelToBounds), System.Windows.Threading.DispatcherPriority.Loaded);
         Dispatcher.BeginInvoke(new Action(ClampMusicWidgetToBounds), System.Windows.Threading.DispatcherPriority.Loaded);
@@ -398,9 +399,29 @@ public partial class OverlayWindow : Window
         var dx = pos.X - _dragStart.X;
         var dy = pos.Y - _dragStart.Y;
 
-        GridTranslate.X = _startOffsetX + dx;
-        GridTranslate.Y = _startOffsetY + dy;
+        UpdateButtonGridOffset(_startOffsetX + dx, _startOffsetY + dy);
     }
+
+    /// <summary>
+    /// Moves the buttons back onto the screen. Their drag handle is above them, so past the
+    /// top edge it could not be reached to move them back.
+    /// </summary>
+    internal void ClampButtonGridToBounds()
+    {
+        UpdateButtonGridOffset(GridTranslate.X, GridTranslate.Y);
+    }
+
+    private void UpdateButtonGridOffset(double desiredX, double desiredY)
+    {
+        // Where layout centers the grid; the offset is added to this.
+        Vector origin = VisualTreeHelper.GetOffset(ButtonGridContainer);
+
+        GridTranslate.X = ClampOffset(desiredX, origin.X, ButtonGridContainer.ActualWidth, OverlayRoot.ActualWidth);
+        GridTranslate.Y = ClampOffset(desiredY, origin.Y, ButtonGridContainer.ActualHeight, OverlayRoot.ActualHeight);
+    }
+
+    private static double ClampOffset(double desired, double origin, double size, double available) =>
+        Math.Max(-origin, Math.Min(desired, available - size - origin));
 
     private void DragHandle_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
