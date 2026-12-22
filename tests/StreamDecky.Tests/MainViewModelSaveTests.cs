@@ -1,3 +1,5 @@
+using System.IO;
+using AwesomeAssertions;
 using StreamDecky.Services;
 using StreamDecky.ViewModels;
 using Xunit;
@@ -55,5 +57,33 @@ public sealed class MainViewModelSaveTests
         viewModel.Dispose();
 
         Assert.Equal("#123456", profileService.LoadStore().GetActiveProfile().OverlayBackgroundColor);
+    }
+
+    [Fact]
+    public async Task HasSaveError_ShouldStayUntilASaveSucceeds_WhenSavingFails()
+    {
+        using var directory = new TemporaryDirectory();
+        using MainViewModel sut = directory.CreateViewModel();
+        await sut.SaveCommand.ExecuteAsync(null);
+        string path = Path.Combine(directory.Path, "profiles.json");
+        var changes = new List<bool>();
+
+        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            await sut.SaveCommand.ExecuteAsync(null);
+            sut.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(MainViewModel.HasSaveError))
+                    changes.Add(sut.HasSaveError);
+            };
+            await sut.SaveCommand.ExecuteAsync(null);
+        }
+
+        sut.HasSaveError.Should().BeTrue();
+        changes.Should().BeEmpty();
+
+        await sut.SaveCommand.ExecuteAsync(null);
+
+        sut.HasSaveError.Should().BeFalse();
     }
 }
