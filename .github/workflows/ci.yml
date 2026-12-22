@@ -46,6 +46,11 @@ jobs:
           Set-ItemProperty $reporting Disabled 0 -Type DWord
           Set-ItemProperty $reporting DontShowUI 1 -Type DWord
           Set-Service WerSvc -StartupType Manual
+          # Full page heap stops the process where memory is overwritten, not where the damage is found later.
+          $options = "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\testhost.exe"
+          New-Item $options -Force | Out-Null
+          Set-ItemProperty $options GlobalFlag 0x02000000 -Type DWord
+          Set-ItemProperty $options PageHeapFlags 3 -Type DWord
 
       - name: Build and run tests
         shell: pwsh
