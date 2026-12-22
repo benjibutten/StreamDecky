@@ -503,6 +503,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
         IsOverlayOpen = false;
     }
 
+    /// <summary>Where the next action sends its keys. Set anew before every action.</summary>
+    public InputTarget InputTarget { get; set; } = InputTarget.ForWindow(IntPtr.Zero);
+
     [RelayCommand]
     private async Task ExecuteButton(ButtonViewModel button)
     {
@@ -516,13 +519,13 @@ public partial class MainViewModel : ObservableObject, IDisposable
         switch (button.ActionType)
         {
             case ActionType.TextInput:
-                _textInputService.Execute(button.Config, NaturalTypingEnabled);
+                _textInputService.Execute(button.Config, InputTarget, NaturalTypingEnabled);
                 break;
             case ActionType.KeyPress:
-                _multiActionService.ExecuteKeyPress(button.Config.KeyText);
+                _multiActionService.ExecuteKeyPress(button.Config.KeyText, InputTarget);
                 break;
             case ActionType.MultiAction:
-                await _multiActionService.ExecuteAsync(button.Config, NaturalTypingEnabled);
+                await _multiActionService.ExecuteAsync(button.Config, InputTarget, NaturalTypingEnabled);
                 break;
             case ActionType.LayoutNavigation:
                 SwitchToLayoutById(button.Config.TargetLayoutId);

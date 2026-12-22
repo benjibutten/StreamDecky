@@ -127,7 +127,7 @@ public sealed class MainViewModelActionExecutionTests
 
         public ButtonConfig? LastConfig { get; private set; }
 
-        public override void Execute(ButtonConfig config, bool useNaturalTyping = false)
+        public override void Execute(ButtonConfig config, InputTarget target, bool useNaturalTyping = false)
         {
             CallCount++;
             LastConfig = config;
@@ -148,20 +148,20 @@ public sealed class MainViewModelActionExecutionTests
 
         public ButtonConfig? LastAsyncConfig { get; private set; }
 
-        public override Task ExecuteAsync(ButtonConfig config, bool useNaturalTyping = false)
+        public override Task ExecuteAsync(ButtonConfig config, InputTarget target, bool useNaturalTyping = false)
         {
             AsyncCallCount++;
             LastAsyncConfig = config;
             return Task.CompletedTask;
         }
 
-        public override void ExecuteKeyPress(string keyText)
+        public override void ExecuteKeyPress(string keyText, InputTarget target)
         {
             KeyPressCallCount++;
             LastKeyText = keyText;
         }
 
-        public override void ExecuteWithItemText(IEnumerable<ActionStep> steps, string itemText, bool useNaturalTyping = false)
+        public override void ExecuteWithItemText(IEnumerable<ActionStep> steps, string itemText, InputTarget target, bool useNaturalTyping = false)
         {
             ExecuteWithItemTextCallCount++;
             LastItemText = itemText;

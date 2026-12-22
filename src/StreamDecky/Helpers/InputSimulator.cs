@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using StreamDecky.Services;
 
 namespace StreamDecky.Helpers;
 
@@ -11,8 +12,11 @@ public static class InputSimulator
     [DllImport("user32.dll", SetLastError = true)]
     private static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);
 
-    [DllImport("user32.dll")]
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern short VkKeyScan(char ch);
+
+    [DllImport("user32.dll")]
+    private static extern int ToUnicode(uint virtualKey, uint scanCode, byte[] keyState, [Out] char[] buffer, int bufferLength, uint flags);
 
     [DllImport("user32.dll")]
     private static extern uint MapVirtualKey(uint uCode, uint uMapType);
@@ -151,7 +155,7 @@ public static class InputSimulator
                     else if (actualKeyName.Length == 1)
                     {
                         for (int r = 0; r < repeatCount; r++)
-                            await PressCharAsync(actualKeyName[0]);
+                            await PressCharAsync(actualKeyName[0], FindKey(actualKeyName[0]));
                     }
                     i = end + 1;
                 }
@@ -169,7 +173,7 @@ public static class InputSimulator
             }
             else
             {
-                await PressCharAsync(c);
+                await PressCharAsync(c, FindKey(c));
                 i++;
             }
 
@@ -184,22 +188,25 @@ public static class InputSimulator
 
     /// <summary>
     /// Type text character-by-character using scan-code key events for better game compatibility.
+    /// Each line break is one press of Enter. Throws <see cref="InputTargetLostException"/>
+    /// before the first character that <paramref name="target"/> would not receive.
     /// </summary>
-    public static async Task SendTextAsync(string text, int keyHoldMs = 12, int interKeyDelayMs = 6, bool useNaturalCadence = false)
+    public static async Task SendTextAsync(string text, InputTarget target, int keyHoldMs = 12, int interKeyDelayMs = 6, bool useNaturalCadence = false)
     {
         if (string.IsNullOrEmpty(text)) return;
 
         int burstRemaining = useNaturalCadence ? Random.Shared.Next(3, 8) : int.MaxValue;
 
-        foreach (char c in text)
+        foreach (char c in text.ReplaceLineEndings("\n"))
         {
+            target.ThrowIfLost();
             int holdMs = useNaturalCadence ? Random.Shared.Next(8, 20) : keyHoldMs;
-            await PressCharAsync(c, holdMs);
+            await PressCharAsync(c, FindTextKey(c), holdMs);
 
             int delayMs;
             if (useNaturalCadence)
             {
-                bool isPausePunctuation = c is ' ' or '.' or ',' or '!' or '?' or ':' or ';' or '\n' or '\r';
+                bool isPausePunctuation = c is ' ' or '.' or ',' or '!' or '?' or ':' or ';' or '\n';
 
                 if (isPausePunctuation)
                 {
@@ -278,9 +285,10 @@ public static class InputSimulator
     }
 
     /// <summary>
-    /// Press a character key (resolves VK from char and applies needed modifiers).
+    /// Presses <paramref name="foundKey"/> with its modifiers, or sends <paramref name="c"/> as a
+    /// Unicode character when it is null.
     /// </summary>
-    private static async Task PressCharAsync(char c, int holdMs = 50)
+    private static async Task PressCharAsync(char c, (ushort Vk, bool Shift, bool Ctrl, bool Alt)? foundKey, int holdMs = 50)
     {
         if (c == '\r' || c == '\n')
         {
@@ -294,10 +302,8 @@ public static class InputSimulator
             return;
         }
 
-        short vkResult = VkKeyScan(c);
-        if (vkResult == -1)
+        if (foundKey is not { } key)
         {
-            // Can't map to VK, use unicode input
             var down = new INPUT
             {
                 type = INPUT_KEYBOARD,
@@ -314,26 +320,54 @@ public static class InputSimulator
             return;
         }
 
-        ushort vk = (ushort)(vkResult & 0xFF);
-        byte shiftState = (byte)((vkResult >> 8) & 0xFF);
-        bool needShift = (shiftState & 0x01) != 0;
-        bool needCtrl = (shiftState & 0x02) != 0;
-        bool needAlt = (shiftState & 0x04) != 0;
-
-        if (needCtrl) SendScanCodeDown(VK_CONTROL);
-        if (needAlt) SendScanCodeDown(VK_MENU);
-        if (needShift) SendScanCodeDown(VK_SHIFT);
+        if (key.Ctrl) SendScanCodeDown(VK_CONTROL);
+        if (key.Alt) SendScanCodeDown(VK_MENU);
+        if (key.Shift) SendScanCodeDown(VK_SHIFT);
 
         try
         {
-            await PressKeyAsync(vk, holdMs);
+            await PressKeyAsync(key.Vk, holdMs);
         }
         finally
         {
-            if (needShift) SendScanCodeUp(VK_SHIFT);
-            if (needAlt) SendScanCodeUp(VK_MENU);
-            if (needCtrl) SendScanCodeUp(VK_CONTROL);
+            if (key.Shift) SendScanCodeUp(VK_SHIFT);
+            if (key.Alt) SendScanCodeUp(VK_MENU);
+            if (key.Ctrl) SendScanCodeUp(VK_CONTROL);
         }
+    }
+
+    /// <summary>
+    /// Finds the key and modifiers that type <paramref name="c"/> on the current keyboard
+    /// layout, or null when no single key press does.
+    /// </summary>
+    internal static (ushort Vk, bool Shift, bool Ctrl, bool Alt)? FindKey(char c)
+    {
+        short result = VkKeyScan(c);
+        if (result == -1)
+            return null;
+
+        return ((ushort)(result & 0xFF), (result & 0x100) != 0, (result & 0x200) != 0, (result & 0x400) != 0);
+    }
+
+    /// <summary>
+    /// Like <see cref="FindKey"/>, but null for a dead key too. Those, such as ´ and ~ on a
+    /// Swedish keyboard, type nothing until the next key and then merge with it.
+    /// </summary>
+    internal static (ushort Vk, bool Shift, bool Ctrl, bool Alt)? FindTextKey(char c) =>
+        FindKey(c) is { } key && !IsDeadKey(key.Vk, key.Shift, key.Ctrl, key.Alt) ? key : null;
+
+    private static bool IsDeadKey(ushort vk, bool shift, bool ctrl, bool alt)
+    {
+        const byte pressed = 0x80;
+        const uint leaveKeyboardStateAlone = 0x4;
+
+        var keyState = new byte[256];
+        if (shift) keyState[VK_SHIFT] = pressed;
+        if (ctrl) keyState[VK_CONTROL] = pressed;
+        if (alt) keyState[VK_MENU] = pressed;
+
+        var buffer = new char[8];
+        return ToUnicode(vk, MapVirtualKey(vk, MAPVK_VK_TO_VSC), keyState, buffer, buffer.Length, leaveKeyboardStateAlone) < 0;
     }
 
     private static void SendModifiersDown(bool ctrl, bool shift, bool alt)

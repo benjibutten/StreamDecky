@@ -68,6 +68,7 @@ public partial class MainWindow : Window
         _speedReaderController = new SpeedReaderController(_viewModel);
         SyncStartWithWindows();
         InputActionGate.KeysSentToElevatedProgram += OnKeysSentToElevatedProgram;
+        InputActionGate.TargetLost += OnActionTargetLost;
 
         if (_startHiddenInTray)
             ShowInTaskbar = false;
@@ -310,6 +311,7 @@ public partial class MainWindow : Window
     private void ExitApplication()
     {
         InputActionGate.KeysSentToElevatedProgram -= OnKeysSentToElevatedProgram;
+        InputActionGate.TargetLost -= OnActionTargetLost;
         DisposeGamepadTogglePolling();
         DisposeTrayIcon();
         _hotkeyController.Unregister(this, HOTKEY_ID);
@@ -546,6 +548,16 @@ public partial class MainWindow : Window
             "Keys blocked by Windows",
             $"{programName} is running as administrator, so Windows drops the keys StreamDecky sends to it. "
                 + "Turn on \"Run StreamDecky as administrator\" in Settings > General.",
+            System.Windows.Forms.ToolTipIcon.Warning));
+    }
+
+    private void OnActionTargetLost()
+    {
+        Dispatcher.BeginInvoke(() => _trayIcon?.ShowBalloonTip(
+            5000,
+            "Action stopped",
+            "The program you were using was no longer in front, so StreamDecky stopped instead of typing somewhere else. "
+                + "Click that program, then open the overlay with the hotkey.",
             System.Windows.Forms.ToolTipIcon.Warning));
     }
 

@@ -8,6 +8,7 @@ using System.Windows.Media;
 using StreamDecky.Admin;
 using StreamDecky.Helpers;
 using StreamDecky.Models;
+using StreamDecky.Services;
 using StreamDecky.ViewModels;
 
 using KeyEventArgs = System.Windows.Input.KeyEventArgs;
@@ -191,6 +192,7 @@ public partial class OverlayWindow : Window
         if (_viewModel.TextHelperVisible)
             FocusTextHelperInput(TextHelperInput);
 
+        IgnoreHeldGamepadInput();
         UpdateGamepadPolling();
     }
 
@@ -427,6 +429,7 @@ public partial class OverlayWindow : Window
     private void HandOffToPreviousWindow()
     {
         var prevHwnd = _previousForegroundWindow;
+        _viewModel.InputTarget = InputTarget.ForWindow(prevHwnd);
         CloseOverlay();
 
         if (!OverlayInterop.BelongsToThisProcess(prevHwnd))
@@ -493,6 +496,13 @@ public partial class OverlayWindow : Window
         EnsureOverlaySelection();
 
         ushort buttons = state.Gamepad.wButtons;
+
+        // The combination that opens and closes the overlay may contain buttons used in it.
+        if (_viewModel.GamepadToggleButtons != 0 && XInputInterop.IsButtonPressed(buttons, _viewModel.GamepadToggleButtons))
+        {
+            IgnoreHeldGamepadInput();
+            return;
+        }
 
         if (IsNewButtonPress(buttons, XInputInterop.GamepadLeftShoulder))
         {
@@ -688,6 +698,18 @@ public partial class OverlayWindow : Window
     {
         return XInputInterop.IsButtonPressed(currentButtons, button)
             && !XInputInterop.IsButtonPressed(_previousGamepadButtons, button);
+    }
+
+    /// <summary>Makes buttons and directions that are held right now count only once they are pressed again.</summary>
+    private void IgnoreHeldGamepadInput()
+    {
+        if (!XInputInterop.TryGetFirstConnectedState(out var state))
+            return;
+
+        _previousGamepadButtons = state.Gamepad.wButtons;
+        _heldNavigationDirection = GetDirectionalInput(
+            state.Gamepad.wButtons, state.Gamepad.sThumbLX, state.Gamepad.sThumbLY);
+        _nextNavigationRepeatAtUtc = DateTime.UtcNow + InitialNavigationRepeatDelay;
     }
 
     private void ResetGamepadNavigationState()
