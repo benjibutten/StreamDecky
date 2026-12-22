@@ -158,7 +158,7 @@ public class AppSettingsService
         // Roll back so the getter cannot report a key that never reached the disk.
         writeStored(previous);
         error = _persistenceBlocked
-            ? "The settings file was written by a newer version of StreamDecky, so the API key was not saved."
+            ? "The settings file could not be opened or is from a newer version of StreamDecky, so the API key was not saved. See the log for details."
             : "The API key could not be written to app-settings.json. See the log for details.";
         return false;
     }
@@ -293,7 +293,7 @@ public class AppSettingsService
 
         try
         {
-            string json = File.ReadAllText(_settingsPath);
+            string json = DurableFile.ReadAllText(_settingsPath);
             var settings = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions) ?? new AppSettings();
             if (settings.SchemaVersion > AppSettings.CurrentSchemaVersion)
             {
@@ -309,7 +309,10 @@ public class AppSettingsService
         catch (Exception ex)
         {
             AppDiagnostics.Warning($"Failed to load app settings '{_settingsPath}'. Falling back to defaults.", ex);
-            CorruptFileQuarantine.MoveAside(_settingsPath);
+            if (DurableFile.IsUnavailable(ex))
+                _persistenceBlocked = true;
+            else
+                CorruptFileQuarantine.MoveAside(_settingsPath);
             var fallback = new AppSettings();
             fallback.Initialize();
             return fallback;

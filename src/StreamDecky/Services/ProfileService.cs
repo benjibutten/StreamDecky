@@ -1,5 +1,7 @@
+using System.Collections;
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 using StreamDecky.Helpers;
 using StreamDecky.Models;
 
@@ -11,12 +13,42 @@ public class ProfileService
     private readonly string _legacyProfilePath;
     private readonly string _profilesPath;
     private readonly string _profilesBackupPath;
+    private bool _persistenceBlocked;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true,
-        Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() }
+        Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() },
+        TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { IgnoreNulls } }
     };
+
+    // Nothing in a profile is nullable, but a hand-edited or damaged file can say null
+    // anywhere. One such value reaching the models makes every start of the app fail.
+    private static void IgnoreNulls(JsonTypeInfo typeInfo)
+    {
+        foreach (JsonPropertyInfo property in typeInfo.Properties)
+        {
+            if (property.PropertyType.IsValueType || property.Set is not { } setValue)
+                continue;
+
+            property.Set = (target, value) =>
+            {
+                if (value is null)
+                    return;
+
+                if (value is IList list)
+                {
+                    for (int i = list.Count - 1; i >= 0; i--)
+                    {
+                        if (list[i] is null)
+                            list.RemoveAt(i);
+                    }
+                }
+
+                setValue(target, value);
+            };
+        }
+    }
 
     public ProfileService(string? appDataFolder = null)
     {
@@ -72,12 +104,18 @@ public class ProfileService
         {
             try
             {
-                var json = File.ReadAllText(_profilesPath);
+                var json = DurableFile.ReadAllText(_profilesPath);
                 int sourceSchemaVersion = ReadSchemaVersion(json);
                 var store = DeserializeStoreJson(json);
                 PreservePreMigrationBackup(_profilesPath, json, sourceSchemaVersion);
                 RefreshStartupBackupIfChanged(json);
                 return store;
+            }
+            catch (Exception ex) when (DurableFile.IsUnavailable(ex))
+            {
+                _persistenceBlocked = true;
+                AppDiagnostics.Warning($"Could not open '{_profilesPath}'. Showing the backup, and saving is blocked to avoid data loss.", ex);
+                return ReadBackupStore() ?? CreateStoreFromLegacyProfile();
             }
             catch (Exception ex)
             {
@@ -112,27 +150,38 @@ public class ProfileService
         }
     }
 
-    private DeckProfileStore? TryRestoreStoreFromBackup()
+    private DeckProfileStore? ReadBackupStore()
     {
         if (!File.Exists(_profilesBackupPath))
             return null;
 
-        DeckProfileStore store;
         try
         {
-            var json = File.ReadAllText(_profilesBackupPath);
+            var json = DurableFile.ReadAllText(_profilesBackupPath);
             // The backup mirrors whichever file was live at startup: a store, or on
             // installs that never migrated, the single legacy profile.
-            store = IsStoreJson(json)
+            DeckProfileStore store = IsStoreJson(json)
                 ? DeserializeStoreJson(json)
                 : WrapLegacyProfileInStore(DeserializeProfileJson(json));
             AppDiagnostics.Info($"Restored the profile store from '{_profilesBackupPath}'.");
+            return store;
         }
         catch (Exception ex)
         {
+            // Saving would replace a backup that may be the only intact copy.
+            if (DurableFile.IsUnavailable(ex))
+                _persistenceBlocked = true;
+
             AppDiagnostics.Warning($"Failed to load the backup '{_profilesBackupPath}'. Falling back to legacy profile store.", ex);
             return null;
         }
+    }
+
+    private DeckProfileStore? TryRestoreStoreFromBackup()
+    {
+        DeckProfileStore? store = ReadBackupStore();
+        if (store == null)
+            return null;
 
         // Put the restored data back on disk now. A session that ends without
         // edits never saves, and the next start must not fall through to defaults.
@@ -318,10 +367,21 @@ public class ProfileService
         }
     }
 
+    private void ThrowIfPersistenceBlocked()
+    {
+        if (_persistenceBlocked)
+        {
+            throw new IOException(
+                "Your saved profiles could not be opened when StreamDecky started, so changes are not saved. "
+                + "Restart StreamDecky to try again.");
+        }
+    }
+
     public void SaveStore(DeckProfileStore store)
     {
         try
         {
+            ThrowIfPersistenceBlocked();
             store.Initialize();
             Directory.CreateDirectory(_appDataFolder);
             var json = SerializeStore(store);
@@ -363,6 +423,7 @@ public class ProfileService
     {
         try
         {
+            ThrowIfPersistenceBlocked();
             Directory.CreateDirectory(_appDataFolder);
             await BackupCurrentProfilesIfChangedAsync(json, cancellationToken);
             await WriteTextAtomicallyAsync(_profilesPath, json, cancellationToken);

@@ -44,7 +44,7 @@ public class FormDataService
 
         try
         {
-            var json = File.ReadAllText(_dataPath);
+            var json = DurableFile.ReadAllText(_dataPath);
             var store = JsonSerializer.Deserialize<FormDataStore>(json, JsonOptions) ?? new FormDataStore();
             if (store.SchemaVersion > FormDataStore.CurrentSchemaVersion)
             {
@@ -55,6 +55,12 @@ public class FormDataService
             }
             store.Initialize();
             return store;
+        }
+        catch (Exception ex) when (DurableFile.IsUnavailable(ex))
+        {
+            _persistenceBlocked = true;
+            AppDiagnostics.Warning($"Could not open form data '{_dataPath}'. Saving is blocked to avoid data loss.", ex);
+            return new FormDataStore();
         }
         catch (Exception ex)
         {

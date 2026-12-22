@@ -18,6 +18,7 @@ public sealed class SpeedReaderSettingsStore
 
     private readonly string _folder;
     private readonly string _settingsPath;
+    private bool _persistenceBlocked;
 
     public SpeedReaderSettingsStore(string? appDataFolder = null)
     {
@@ -35,12 +36,15 @@ public sealed class SpeedReaderSettingsStore
         try
         {
             if (File.Exists(_settingsPath))
-                settings = JsonSerializer.Deserialize<SpeedReaderSettings>(File.ReadAllText(_settingsPath), JsonOptions) ?? settings;
+                settings = JsonSerializer.Deserialize<SpeedReaderSettings>(DurableFile.ReadAllText(_settingsPath), JsonOptions) ?? settings;
         }
         catch (Exception ex)
         {
             AppDiagnostics.Warning($"Failed to load speed reader settings '{_settingsPath}'. Falling back to defaults.", ex);
-            CorruptFileQuarantine.MoveAside(_settingsPath);
+            if (DurableFile.IsUnavailable(ex))
+                _persistenceBlocked = true;
+            else
+                CorruptFileQuarantine.MoveAside(_settingsPath);
         }
 
         settings.Normalize();
@@ -49,6 +53,8 @@ public sealed class SpeedReaderSettingsStore
 
     public void Save(SpeedReaderSettings settings)
     {
+        if (_persistenceBlocked)
+            return;
         try
         {
             Directory.CreateDirectory(_folder);
