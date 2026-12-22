@@ -15,7 +15,8 @@ permissions:
 
 concurrency:
   group: release-main
-  cancel-in-progress: true
+  # A release cancelled halfway could be public without its downloads.
+  cancel-in-progress: false
 
 env:
   SOLUTION_PATH: StreamDecky.slnx
@@ -228,6 +229,8 @@ jobs:
           bodyFile: artifacts/release-notes.md
           artifacts: artifacts/${{ steps.meta.outputs.setup_name }},artifacts/${{ steps.meta.outputs.setup_name }}.sha256,artifacts/${{ steps.meta.outputs.asset_name }},artifacts/${{ steps.meta.outputs.asset_name }}.sha256
           allowUpdates: false
+          # Stays a draft until every download is uploaded.
+          immutableCreate: true
           artifactErrorsFailBuild: true
           replacesArtifacts: true
           makeLatest: true
