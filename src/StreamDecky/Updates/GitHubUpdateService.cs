@@ -121,19 +121,20 @@ internal sealed class GitHubUpdateService
             progress?.Report(new UpdateProgress("Verifying download…"));
             string checksumText = await _httpClient.GetStringAsync(update.ChecksumUri, cancellationToken);
             string expectedHash = ParseChecksum(checksumText);
-            await using (var downloadStream = File.OpenRead(downloadPath))
+            // Held open until the installer has Windows approval. Another program could
+            // otherwise replace the verified file while the prompt is waiting, and get
+            // administrator rights in its place.
+            await using (await OpenVerifiedAsync(downloadPath, expectedHash, cancellationToken))
             {
-                await VerifySha256Async(downloadStream, expectedHash, cancellationToken);
-            }
+                if (!update.IsInstaller)
+                {
+                    StartZipUpdater(executablePath, installDirectory, workDirectory, downloadPath, expectedHash, progress);
+                    return true;
+                }
 
-            if (!update.IsInstaller)
-            {
-                StartZipUpdater(executablePath, installDirectory, workDirectory, downloadPath, expectedHash, progress);
-                return true;
+                if (await RunSetupUntilItTakesOverAsync(downloadPath, workDirectory, progress))
+                    return true;
             }
-
-            if (await RunSetupUntilItTakesOverAsync(downloadPath, workDirectory, progress))
-                return true;
 
             try { Directory.Delete(workDirectory, recursive: true); } catch { }
             return false;
@@ -264,6 +265,28 @@ internal sealed class GitHubUpdateService
         if (hash.Length != 64 || hash.Any(c => !Uri.IsHexDigit(c)))
             throw new InvalidDataException("The release checksum file is invalid.");
         return hash.ToUpperInvariant();
+    }
+
+    /// <summary>
+    /// Opens a file and checks its hash. Until the returned stream is disposed, other
+    /// programs can read and run the file but not change, move or delete it.
+    /// </summary>
+    internal static async Task<FileStream> OpenVerifiedAsync(
+        string path,
+        string expectedHash,
+        CancellationToken cancellationToken = default)
+    {
+        var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        try
+        {
+            await VerifySha256Async(stream, expectedHash, cancellationToken);
+            return stream;
+        }
+        catch
+        {
+            await stream.DisposeAsync();
+            throw;
+        }
     }
 
     internal static async Task VerifySha256Async(

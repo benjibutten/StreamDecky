@@ -15,7 +15,8 @@ permissions:
 
 concurrency:
   group: release-main
-  cancel-in-progress: true
+  # A release cancelled halfway could be public without its downloads.
+  cancel-in-progress: false
 
 env:
   SOLUTION_PATH: StreamDecky.slnx
@@ -39,7 +40,7 @@ jobs:
       - name: Setup .NET SDK
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: 11.0.x
 
       - name: Compute release metadata
         id: meta
@@ -125,6 +126,10 @@ jobs:
             -p:FileVersion=${{ steps.meta.outputs.assembly_version }} `
             -p:InformationalVersion="${{ steps.meta.outputs.version }}+${{ github.sha }}" `
             -o $publishDir
+
+      - name: Check that the published app starts
+        shell: pwsh
+        run: ./scripts/Test-PublishedApp.ps1 -Path "artifacts/publish/$env:RUNTIME_ID/StreamDecky.exe"
 
       - name: Code sign executable when configured
         id: codesign
@@ -228,6 +233,8 @@ jobs:
           bodyFile: artifacts/release-notes.md
           artifacts: artifacts/${{ steps.meta.outputs.setup_name }},artifacts/${{ steps.meta.outputs.setup_name }}.sha256,artifacts/${{ steps.meta.outputs.asset_name }},artifacts/${{ steps.meta.outputs.asset_name }}.sha256
           allowUpdates: false
+          # Stays a draft until every download is uploaded.
+          immutableCreate: true
           artifactErrorsFailBuild: true
           replacesArtifacts: true
           makeLatest: true

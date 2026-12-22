@@ -1,9 +1,13 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+
 namespace StreamDecky.Models;
 
-public class LayoutTargetOption
+public partial class LayoutTargetOption : ObservableObject
 {
-    public string Id { get; set; } = string.Empty;
-    public string Label { get; set; } = string.Empty;
+    public string Id { get; init; } = string.Empty;
+
+    [ObservableProperty]
+    private string _label = string.Empty;
 
     public override string ToString() => Label;
 }

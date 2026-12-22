@@ -101,6 +101,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private bool _isOverlayOpen;
 
+    /// <summary>True while Settings waits for a new hotkey. The global hotkeys are off meanwhile.</summary>
+    [ObservableProperty]
+    private bool _isRecordingHotkey;
+
     [ObservableProperty]
     private int _buttonVisualVersion;
 
@@ -503,6 +507,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
         IsOverlayOpen = false;
     }
 
+    /// <summary>Where the next action sends its keys. Set anew before every action.</summary>
+    public InputTarget InputTarget { get; set; } = InputTarget.ForWindow(IntPtr.Zero, isOverlayOpen: () => false);
+
     [RelayCommand]
     private async Task ExecuteButton(ButtonViewModel button)
     {
@@ -516,13 +523,13 @@ public partial class MainViewModel : ObservableObject, IDisposable
         switch (button.ActionType)
         {
             case ActionType.TextInput:
-                _textInputService.Execute(button.Config, NaturalTypingEnabled);
+                _textInputService.Execute(button.Config, InputTarget, NaturalTypingEnabled);
                 break;
             case ActionType.KeyPress:
-                _multiActionService.ExecuteKeyPress(button.Config.KeyText);
+                _multiActionService.ExecuteKeyPress(button.Config.KeyText, InputTarget);
                 break;
             case ActionType.MultiAction:
-                await _multiActionService.ExecuteAsync(button.Config, NaturalTypingEnabled);
+                await _multiActionService.ExecuteAsync(button.Config, InputTarget, NaturalTypingEnabled);
                 break;
             case ActionType.LayoutNavigation:
                 SwitchToLayoutById(button.Config.TargetLayoutId);
@@ -594,7 +601,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     private int FindNextEmptyButtonIndex(int sourceIndex)
     {
-        int total = CurrentLayout.Buttons.Count;
+        int total = ButtonSlots;
         for (int offset = 1; offset < total; offset++)
         {
             int idx = (sourceIndex + offset) % total;

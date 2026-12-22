@@ -2,7 +2,7 @@
 
 ## Build and test
 
-You need Windows and the `.NET 10 SDK`.
+You need Windows and the `.NET 11 SDK`.
 
 ```powershell
 dotnet restore StreamDecky.slnx
@@ -125,6 +125,6 @@ approval; even a newly signed build can initially lack reputation.
 
 ## Runtime target
 
-The project stays on `net10.0-windows`.
+The project targets `net11.0-windows`.
 [docs/runtime-target-assessment.md](docs/runtime-target-assessment.md) has the
-reasoning and the release criteria for any future target change.
+support window, the processor requirement and the checks for a target change.

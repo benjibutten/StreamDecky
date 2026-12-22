@@ -30,12 +30,12 @@ This document collects the most common operational scenarios around profiles, au
 
 Symptoms:
 
-- The save indicator reports that changes could not be saved.
+- A red bar at the top of the main window says that your changes are not being saved.
 - The save indicator does not return to saved after editing stops.
 
 Actions:
 
-1. Read the error text shown in the save indicator tooltip in the main window.
+1. Read the error text in the red bar.
 2. Check `%LOCALAPPDATA%\StreamDecky\logs\streamdecky.log`.
 3. Confirm that `%LOCALAPPDATA%\StreamDecky` is writable and that the file is not locked by another process or backup sync tool.
 4. Restart the app and confirm whether the last successful save is still present.

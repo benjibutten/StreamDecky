@@ -27,6 +27,7 @@ public partial class TextHelperWidgetViewModel : ObservableObject, IDisposable
     private CancellationTokenSource? _spellCheckCancellation;
     private CancellationTokenSource? _askCancellation;
     private bool _hasEverShownAnswer;
+    private readonly Func<string, bool> _trySetClipboardText;
     private string? _textBeforeSpellCheck;
     private string? _textAfterSpellCheck;
     private bool _isDisposed;
@@ -34,11 +35,13 @@ public partial class TextHelperWidgetViewModel : ObservableObject, IDisposable
     public TextHelperWidgetViewModel(
         AppSettingsService appSettings,
         DeepSeekSpellCheckService? spellCheckService = null,
-        QuickAnswerService? quickAnswerService = null)
+        QuickAnswerService? quickAnswerService = null,
+        Func<string, bool>? trySetClipboardText = null)
     {
         _appSettings = appSettings ?? throw new ArgumentNullException(nameof(appSettings));
         _spellCheckService = spellCheckService ?? new DeepSeekSpellCheckService();
         _quickAnswerService = quickAnswerService ?? new QuickAnswerService();
+        _trySetClipboardText = trySetClipboardText ?? ClipboardHelper.TrySetText;
     }
 
     /// <summary>
@@ -370,7 +373,7 @@ public partial class TextHelperWidgetViewModel : ObservableObject, IDisposable
     [RelayCommand(CanExecute = nameof(HasText))]
     private void Copy()
     {
-        if (ClipboardHelper.TrySetText(Text))
+        if (_trySetClipboardText(Text))
             SetStatus("Copied to the clipboard.", isError: false);
         else
             SetStatus("Could not copy — another program is holding the clipboard. Try again.", isError: true);
@@ -379,7 +382,7 @@ public partial class TextHelperWidgetViewModel : ObservableObject, IDisposable
     [RelayCommand(CanExecute = nameof(HasAnswer))]
     private void CopyAnswer()
     {
-        if (ClipboardHelper.TrySetText(AnswerText))
+        if (_trySetClipboardText(AnswerText))
         {
             IsAskStatusError = false;
             AskStatusText = "Answer copied to the clipboard.";

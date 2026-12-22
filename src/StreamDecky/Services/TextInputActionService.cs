@@ -9,7 +9,7 @@ namespace StreamDecky.Services;
 
 public class TextInputActionService
 {
-    public virtual void Execute(ButtonConfig config, bool useNaturalTyping = false)
+    public virtual void Execute(ButtonConfig config, InputTarget target, bool useNaturalTyping = false)
     {
         if (string.IsNullOrEmpty(config.Text))
             return;
@@ -17,38 +17,43 @@ public class TextInputActionService
         switch (config.TextMode)
         {
             case TextMode.PasteFromClipboard:
-                ExecutePaste(config.Text, config.PressEnterAfter);
+                ExecutePaste(config.Text, config.PressEnterAfter, target);
                 break;
             case TextMode.SimulateTyping:
-                ExecuteSimulateTyping(config.Text, config.PressEnterAfter, useNaturalTyping);
+                ExecuteSimulateTyping(config.Text, config.PressEnterAfter, useNaturalTyping, target);
                 break;
         }
     }
 
-    private void ExecutePaste(string text, bool pressEnter)
+    private void ExecutePaste(string text, bool pressEnter, InputTarget target)
     {
         RunDetached(() => InputActionGate.RunAsync(async () =>
         {
             await Task.Delay(500);
+            await target.EnsureFocusedAsync();
             await Application.Current.Dispatcher.InvokeAsync(() => Clipboard.SetText(text));
+            // Not a wait: something copied in the overlay meanwhile would be pasted instead.
+            target.ThrowIfLost();
             await InputSimulator.SendPasteAsync();
             if (pressEnter)
             {
                 await Task.Delay(50);
+                await target.EnsureFocusedAsync();
                 await InputSimulator.SendEnterAsync();
             }
         }));
     }
 
-    private void ExecuteSimulateTyping(string text, bool pressEnter, bool useNaturalTyping)
+    private void ExecuteSimulateTyping(string text, bool pressEnter, bool useNaturalTyping, InputTarget target)
     {
         RunDetached(() => InputActionGate.RunAsync(async () =>
         {
             await Task.Delay(500);
-            await InputSimulator.SendTextAsync(text, useNaturalCadence: useNaturalTyping);
+            await InputSimulator.SendTextAsync(text, target, useNaturalCadence: useNaturalTyping);
             if (pressEnter)
             {
                 await Task.Delay(50);
+                await target.EnsureFocusedAsync();
                 await InputSimulator.SendEnterAsync();
             }
         }));

@@ -206,7 +206,11 @@ public partial class MainViewModel
     private void BeginSaveStatus()
     {
         IsSaveInProgress = true;
-        HasSaveError = false;
+
+        // A failure stays on screen until a save succeeds; every retry would otherwise blink it away.
+        if (HasSaveError)
+            return;
+
         SaveStatusText = "Saving...";
         SaveStatusDetails = "Saving changes to the profile store.";
         SaveStatusColor = "#89B4FA";
@@ -228,6 +232,7 @@ public partial class MainViewModel
         }
 
         HasUnsavedChanges = true;
+        HasSaveError = false;
         SaveStatusText = "Unsaved changes";
         SaveStatusDetails = "New changes were made while the previous save completed.";
         SaveStatusColor = "#EBCB8B";

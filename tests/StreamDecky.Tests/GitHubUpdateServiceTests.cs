@@ -1,3 +1,4 @@
+using AwesomeAssertions;
 using StreamDecky.Updates;
 using System.Net;
 using System.Security.Cryptography;
@@ -157,6 +158,42 @@ public sealed class GitHubUpdateServiceTests
             UpdateInstaller.GetValidatedWorkDirectory(Path.Combine(install, "sub", "StreamDecky-update-abc"), install));
         Assert.Throws<InvalidOperationException>(() =>
             UpdateInstaller.GetValidatedWorkDirectory(Path.Combine(inTemp, "..", "..", "StreamDecky-update-abc"), install));
+    }
+
+    [Fact]
+    public async Task OpenVerifiedAsync_ShouldKeepTheFileRunnableButUnchangeable_WhenTheHashMatches()
+    {
+        using var directory = new TemporaryDirectory();
+        string path = Path.Combine(directory.Path, "setup.exe");
+        File.Copy(Path.Combine(Environment.SystemDirectory, "whoami.exe"), path);
+        string hash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path)));
+
+        await using (await GitHubUpdateService.OpenVerifiedAsync(path, hash))
+        {
+            ((Action)(() => File.WriteAllText(path, "swapped"))).Should().Throw<IOException>();
+            ((Action)(() => File.Delete(path))).Should().Throw<IOException>();
+            ((Action)(() => File.Move(path, path + ".old"))).Should().Throw<IOException>();
+            ((Action)(() => Directory.Move(directory.Path, directory.Path + ".old"))).Should().Throw<IOException>();
+
+            using var process = System.Diagnostics.Process.Start(
+                new System.Diagnostics.ProcessStartInfo(path) { CreateNoWindow = true, RedirectStandardOutput = true })!;
+            await process.StandardOutput.ReadToEndAsync();
+            await process.WaitForExitAsync();
+            process.ExitCode.Should().Be(0);
+        }
+    }
+
+    [Fact]
+    public async Task OpenVerifiedAsync_ShouldReleaseTheFile_WhenTheHashDiffers()
+    {
+        using var directory = new TemporaryDirectory();
+        string path = Path.Combine(directory.Path, "setup.exe");
+        File.WriteAllText(path, "tampered");
+
+        Func<Task> open = () => GitHubUpdateService.OpenVerifiedAsync(path, new string('A', 64));
+
+        await open.Should().ThrowAsync<InvalidDataException>();
+        File.Delete(path);
     }
 
     [Fact]

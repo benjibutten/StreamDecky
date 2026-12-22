@@ -1027,7 +1027,7 @@ public partial class MainViewModel
         if (template == null || template.ActionSteps.Count == 0 || string.IsNullOrWhiteSpace(renderedText))
             return;
 
-        _multiActionService.ExecuteWithItemText(template.ActionSteps.ToList(), renderedText, NaturalTypingEnabled);
+        _multiActionService.ExecuteWithItemText(template.ActionSteps.ToList(), renderedText, InputTarget, NaturalTypingEnabled);
     }
 
     private async Task<bool> CompleteFormSubmissionAsync(string renderedText)

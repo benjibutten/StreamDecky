@@ -76,8 +76,8 @@ public class BraveSearchService
 
             if (!response.IsSuccessStatusCode)
             {
-                AppDiagnostics.Warning(
-                    $"Brave search returned {(int)response.StatusCode}. Body: {Excerpt(responseBody)}");
+                // Without the body: Brave repeats the user's question in it, and users share this log.
+                AppDiagnostics.Warning($"Brave search returned {(int)response.StatusCode}.");
                 return WebSearchResult.Fail(DescribeFailure(response.StatusCode, responseBody));
             }
 
@@ -94,8 +94,7 @@ public class BraveSearchService
                     $"Brave search returned 200 with no result sections. "
                     + $"limit='{FirstHeaderValue(response, "x-ratelimit-limit")}' "
                     + $"remaining='{FirstHeaderValue(response, "x-ratelimit-remaining")}' "
-                    + $"policy='{FirstHeaderValue(response, "x-ratelimit-policy")}' "
-                    + $"Body: {Excerpt(responseBody)}");
+                    + $"policy='{FirstHeaderValue(response, "x-ratelimit-policy")}'");
 
                 return WebSearchResult.Fail(message);
             }
@@ -362,12 +361,6 @@ public class BraveSearchService
 
     private static string? FirstHeaderValue(HttpResponseMessage response, string name) =>
         response.Headers.TryGetValues(name, out IEnumerable<string>? values) ? values.FirstOrDefault() : null;
-
-    /// <summary>Keeps a logged body short enough to be useful without filling the log.</summary>
-    private static string Excerpt(string body) =>
-        string.IsNullOrEmpty(body) ? "(empty)"
-        : body.Length <= 400 ? body
-        : body[..400] + "…";
 
     internal static string DescribeFailure(HttpStatusCode statusCode, string responseBody)
     {

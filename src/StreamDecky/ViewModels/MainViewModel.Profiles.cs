@@ -106,10 +106,20 @@ public partial class MainViewModel
         importedProfile.Name = CreateUniqueProfileName(preferredName);
         importedProfile.Initialize();
 
+        string previousProfileId = _profile.Id;
         _profileStore.Profiles.Add(importedProfile);
-        _profileStore.ActiveProfileId = importedProfile.Id;
-
-        _ = SwitchToProfileById(importedProfile.Id);
+        try
+        {
+            SwitchToProfileById(importedProfile.Id);
+        }
+        catch
+        {
+            // The next autosave would store a profile the app cannot show, and every
+            // later start would fail on it.
+            _profileStore.Profiles.Remove(importedProfile);
+            SwitchToProfileById(previousProfileId);
+            throw;
+        }
     }
 
     [RelayCommand]

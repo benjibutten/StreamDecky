@@ -8,6 +8,7 @@ using System.Windows.Media;
 using StreamDecky.Admin;
 using StreamDecky.Helpers;
 using StreamDecky.Models;
+using StreamDecky.Services;
 using StreamDecky.ViewModels;
 
 using KeyEventArgs = System.Windows.Input.KeyEventArgs;
@@ -181,6 +182,7 @@ public partial class OverlayWindow : Window
         // The gamepad cursor starts on a button; without a gamepad the editor's selection is left alone.
         if (_viewModel.GamepadSupportEnabled)
             EnsureOverlaySelection();
+        Dispatcher.BeginInvoke(new Action(ClampButtonGridToBounds), System.Windows.Threading.DispatcherPriority.Loaded);
         Dispatcher.BeginInvoke(new Action(ClampQuickTextPanelToBounds), System.Windows.Threading.DispatcherPriority.Loaded);
         Dispatcher.BeginInvoke(new Action(ClampFormsPanelToBounds), System.Windows.Threading.DispatcherPriority.Loaded);
         Dispatcher.BeginInvoke(new Action(ClampMusicWidgetToBounds), System.Windows.Threading.DispatcherPriority.Loaded);
@@ -191,6 +193,7 @@ public partial class OverlayWindow : Window
         if (_viewModel.TextHelperVisible)
             FocusTextHelperInput(TextHelperInput);
 
+        IgnoreHeldGamepadInput();
         UpdateGamepadPolling();
     }
 
@@ -396,9 +399,29 @@ public partial class OverlayWindow : Window
         var dx = pos.X - _dragStart.X;
         var dy = pos.Y - _dragStart.Y;
 
-        GridTranslate.X = _startOffsetX + dx;
-        GridTranslate.Y = _startOffsetY + dy;
+        UpdateButtonGridOffset(_startOffsetX + dx, _startOffsetY + dy);
     }
+
+    /// <summary>
+    /// Moves the buttons back onto the screen. Their drag handle is above them, so past the
+    /// top edge it could not be reached to move them back.
+    /// </summary>
+    internal void ClampButtonGridToBounds()
+    {
+        UpdateButtonGridOffset(GridTranslate.X, GridTranslate.Y);
+    }
+
+    private void UpdateButtonGridOffset(double desiredX, double desiredY)
+    {
+        // Where layout centers the grid; the offset is added to this.
+        Vector origin = VisualTreeHelper.GetOffset(ButtonGridContainer);
+
+        GridTranslate.X = ClampOffset(desiredX, origin.X, ButtonGridContainer.ActualWidth, OverlayRoot.ActualWidth);
+        GridTranslate.Y = ClampOffset(desiredY, origin.Y, ButtonGridContainer.ActualHeight, OverlayRoot.ActualHeight);
+    }
+
+    private static double ClampOffset(double desired, double origin, double size, double available) =>
+        Math.Max(-origin, Math.Min(desired, available - size - origin));
 
     private void DragHandle_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
@@ -427,6 +450,7 @@ public partial class OverlayWindow : Window
     private void HandOffToPreviousWindow()
     {
         var prevHwnd = _previousForegroundWindow;
+        _viewModel.InputTarget = InputTarget.ForWindow(prevHwnd, () => _viewModel.IsOverlayOpen);
         CloseOverlay();
 
         if (!OverlayInterop.BelongsToThisProcess(prevHwnd))
@@ -493,6 +517,13 @@ public partial class OverlayWindow : Window
         EnsureOverlaySelection();
 
         ushort buttons = state.Gamepad.wButtons;
+
+        // The combination that opens and closes the overlay may contain buttons used in it.
+        if (_viewModel.GamepadToggleButtons != 0 && XInputInterop.IsButtonPressed(buttons, _viewModel.GamepadToggleButtons))
+        {
+            IgnoreHeldGamepadInput();
+            return;
+        }
 
         if (IsNewButtonPress(buttons, XInputInterop.GamepadLeftShoulder))
         {
@@ -688,6 +719,18 @@ public partial class OverlayWindow : Window
     {
         return XInputInterop.IsButtonPressed(currentButtons, button)
             && !XInputInterop.IsButtonPressed(_previousGamepadButtons, button);
+    }
+
+    /// <summary>Makes buttons and directions that are held right now count only once they are pressed again.</summary>
+    private void IgnoreHeldGamepadInput()
+    {
+        if (!XInputInterop.TryGetFirstConnectedState(out var state))
+            return;
+
+        _previousGamepadButtons = state.Gamepad.wButtons;
+        _heldNavigationDirection = GetDirectionalInput(
+            state.Gamepad.wButtons, state.Gamepad.sThumbLX, state.Gamepad.sThumbLY);
+        _nextNavigationRepeatAtUtc = DateTime.UtcNow + InitialNavigationRepeatDelay;
     }
 
     private void ResetGamepadNavigationState()

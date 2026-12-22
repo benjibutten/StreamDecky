@@ -18,6 +18,10 @@ public class DeckPage
     // Legacy field kept for profile backward compatibility. Notes now live in DeckProfile.NotePages.
     public List<StickyNote> StickyNotes { get; set; } = new();
 
+    /// <summary>
+    /// Applies the grid size and adds empty buttons until the grid is full. Buttons beyond
+    /// the grid are kept, so they are back when it grows again.
+    /// </summary>
     public void EnsureButtonCount(int? rows = null, int? columns = null)
     {
         if (string.IsNullOrWhiteSpace(Id))
@@ -28,13 +32,9 @@ public class DeckPage
         StickyNotes ??= new List<StickyNote>();
         TabColor ??= string.Empty;
 
-        int total = Rows * Columns;
-        if (total > MaxButtonsPerPage)
-            total = MaxButtonsPerPage;
-
-        while (Buttons.Count < total)
+        while (Buttons.Count < Rows * Columns)
             Buttons.Add(new ButtonConfig());
-        if (Buttons.Count > total)
-            Buttons.RemoveRange(total, Buttons.Count - total);
+        if (Buttons.Count > MaxButtonsPerPage)
+            Buttons.RemoveRange(MaxButtonsPerPage, Buttons.Count - MaxButtonsPerPage);
     }
 }

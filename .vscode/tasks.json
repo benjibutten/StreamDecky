@@ -34,7 +34,7 @@
       "command": "Start-Process",
       "args": [
         "-FilePath",
-        "${workspaceFolder}/src/StreamDecky/bin/Debug/net10.0-windows/StreamDecky.exe",
+        "${workspaceFolder}/src/StreamDecky/bin/Debug/net11.0-windows/StreamDecky.exe",
         "-WorkingDirectory",
         "${workspaceFolder}/src/StreamDecky"
       ],

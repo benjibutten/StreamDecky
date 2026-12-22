@@ -465,7 +465,7 @@
     </Window.Resources>
 
     <!-- Full screen overlay background with slight transparency -->
-    <Grid Background="#20808080">
+    <Grid x:Name="OverlayRoot" Background="#20808080">
 
         <!-- Top bar with close button -->
         <DockPanel VerticalAlignment="Top"

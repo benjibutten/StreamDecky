@@ -256,6 +256,7 @@
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="36"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
@@ -326,8 +327,18 @@
             </DockPanel>
         </Border>
 
+        <!-- Save failure -->
+        <Border Grid.Row="1" Background="#5A2727" Padding="16,8"
+                Visibility="{Binding HasSaveError, Converter={StaticResource BoolToVisibility}}">
+            <TextBlock Foreground="#FFFFFF" FontSize="12" TextWrapping="Wrap"
+                       AutomationProperties.LiveSetting="Assertive">
+                <Run Text="Your changes are not being saved." FontWeight="SemiBold"/>
+                <Run Text="{Binding SaveStatusDetails, Mode=OneWay}"/>
+            </TextBlock>
+        </Border>
+
         <!-- Main content area -->
-        <Grid x:Name="MainContentGrid" Grid.Row="1" ClipToBounds="True" SizeChanged="MainContentGrid_SizeChanged">
+        <Grid x:Name="MainContentGrid" Grid.Row="2" ClipToBounds="True" SizeChanged="MainContentGrid_SizeChanged">
         <Grid.ColumnDefinitions>
             <ColumnDefinition x:Name="DeckColumn" Width="*" MinWidth="660"/>
             <ColumnDefinition x:Name="EditorSplitterColumn" Width="Auto"/>
@@ -2596,7 +2607,7 @@
     </Grid>
 
         <!-- Project and contributor footer -->
-        <Border Grid.Row="2" Padding="16,8" Background="#181827"
+        <Border Grid.Row="3" Padding="16,8" Background="#181827"
                 BorderBrush="#33334D" BorderThickness="0,1,0,0">
             <Grid>
                 <Grid.ColumnDefinitions>

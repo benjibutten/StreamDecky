@@ -62,6 +62,9 @@ public partial class SettingsWindow : Window
             CommitDeepSeekApiKey();
             CommitBraveApiKey();
         };
+
+        // The global hotkeys are off during a recording, so one ends when the user leaves the window.
+        Deactivated += (_, _) => StopRecordingHotkey();
     }
 
     private void DeepSeekApiKeyBox_Loaded(object sender, RoutedEventArgs e)
@@ -349,6 +352,7 @@ public partial class SettingsWindow : Window
         button.Background = new System.Windows.Media.SolidColorBrush(
             (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#5A2727"));
         PreviewKeyDown += OnHotkeyRecordKeyDown;
+        _viewModel.IsRecordingHotkey = true;
         Focus();
     }
 
@@ -398,6 +402,7 @@ public partial class SettingsWindow : Window
         _recordingHotkeyButton.Background = new System.Windows.Media.SolidColorBrush(
             (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#2D2D44"));
         _recordingHotkeyButton = null;
+        _viewModel.IsRecordingHotkey = false;
     }
 
     private void RecordGamepadCombo_Click(object sender, RoutedEventArgs e)
@@ -464,7 +469,7 @@ public partial class SettingsWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
-        PreviewKeyDown -= OnHotkeyRecordKeyDown;
+        StopRecordingHotkey();
         _gamepadRecordTimer.Stop();
         _gamepadRecordTimer.Tick -= GamepadRecordTimer_Tick;
         base.OnClosed(e);

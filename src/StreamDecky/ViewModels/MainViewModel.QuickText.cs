@@ -703,7 +703,7 @@ public partial class MainViewModel
         if (string.IsNullOrWhiteSpace(itemText) || _profile.QuickTextActionSteps.Count == 0)
             return;
 
-        _multiActionService.ExecuteWithItemText(_profile.QuickTextActionSteps, itemText, NaturalTypingEnabled);
+        _multiActionService.ExecuteWithItemText(_profile.QuickTextActionSteps, itemText, InputTarget, NaturalTypingEnabled);
     }
 
     [ObservableProperty]

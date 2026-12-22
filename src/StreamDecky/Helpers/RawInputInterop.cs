@@ -193,11 +193,7 @@ public static class RawInputInterop
         return pressed;
     }
 
-    /// <summary>
-    /// Whether the given key is physically held right now. Used only to seed
-    /// the matcher's state at configure time, like
-    /// <see cref="GetPressedModifierVirtualKeys"/>.
-    /// </summary>
+    /// <summary>Whether the given key is held down right now.</summary>
     public static bool IsKeyPressed(uint vk)
     {
         return vk != 0 && IsKeyDown((int)vk);

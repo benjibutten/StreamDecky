@@ -539,7 +539,7 @@ public partial class MainViewModel
         if (string.IsNullOrWhiteSpace(text) || _profile.TextHelperActionSteps.Count == 0)
             return;
 
-        _multiActionService.ExecuteWithItemText(_profile.TextHelperActionSteps, text, NaturalTypingEnabled);
+        _multiActionService.ExecuteWithItemText(_profile.TextHelperActionSteps, text, InputTarget, NaturalTypingEnabled);
     }
 
     [RelayCommand]

@@ -68,6 +68,7 @@ public partial class MainWindow : Window
         _speedReaderController = new SpeedReaderController(_viewModel);
         SyncStartWithWindows();
         InputActionGate.KeysSentToElevatedProgram += OnKeysSentToElevatedProgram;
+        InputActionGate.TargetLost += OnActionTargetLost;
 
         if (_startHiddenInTray)
             ShowInTaskbar = false;
@@ -264,8 +265,31 @@ public partial class MainWindow : Window
             System.Windows.Forms.ToolTipIcon.Warning);
     }
 
+    // Registered hotkeys never reach the window that has focus, so a recorder could not see them.
+    private bool CanRegisterHotkeys => _hwndSource != null && !_viewModel.IsRecordingHotkey;
+
+    private void UnregisterHotkeys()
+    {
+        _hotkeyController.Unregister(this, HOTKEY_ID);
+        _hotkeyController.Unregister(this, SPEED_READER_HOTKEY_ID);
+        _globalHotkeyRegistered = false;
+    }
+
+    private void RegisterOverlayHotkey()
+    {
+        if (!CanRegisterHotkeys)
+            return;
+
+        _globalHotkeyRegistered = _hotkeyController.ReRegister(this, HOTKEY_ID, _viewModel.HotkeyModifiers, _viewModel.HotkeyVk);
+        NotifyIfHotkeyUnavailable();
+        ConfigureRawInputHotkeyMatcher();
+    }
+
     private void RegisterSpeedReaderHotkey()
     {
+        if (!CanRegisterHotkeys)
+            return;
+
         if (_hotkeyController.ReRegister(this, SPEED_READER_HOTKEY_ID, _viewModel.SpeedReaderHotkeyModifiers, _viewModel.SpeedReaderHotkeyVk)
             || _trayIcon == null)
         {
@@ -310,10 +334,10 @@ public partial class MainWindow : Window
     private void ExitApplication()
     {
         InputActionGate.KeysSentToElevatedProgram -= OnKeysSentToElevatedProgram;
+        InputActionGate.TargetLost -= OnActionTargetLost;
         DisposeGamepadTogglePolling();
         DisposeTrayIcon();
-        _hotkeyController.Unregister(this, HOTKEY_ID);
-        _hotkeyController.Unregister(this, SPEED_READER_HOTKEY_ID);
+        UnregisterHotkeys();
         _speedReaderController.Close();
         RawInputInterop.UnregisterKeyboardSink();
         _hwndSource?.RemoveHook(WndProc);
@@ -330,19 +354,28 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (e.PropertyName is nameof(MainViewModel.HotkeyModifiers) or nameof(MainViewModel.HotkeyVk))
+        if (e.PropertyName == nameof(MainViewModel.IsRecordingHotkey))
         {
-            if (_hwndSource != null)
+            if (_viewModel.IsRecordingHotkey)
             {
-                _globalHotkeyRegistered = _hotkeyController.ReRegister(this, HOTKEY_ID, _viewModel.HotkeyModifiers, _viewModel.HotkeyVk);
-                NotifyIfHotkeyUnavailable();
+                UnregisterHotkeys();
+            }
+            else
+            {
+                RegisterOverlayHotkey();
+                RegisterSpeedReaderHotkey();
             }
 
-            ConfigureRawInputHotkeyMatcher();
             return;
         }
 
-        if (e.PropertyName == nameof(MainViewModel.SpeedReaderHotkeyVk) && _hwndSource != null)
+        if (e.PropertyName is nameof(MainViewModel.HotkeyModifiers) or nameof(MainViewModel.HotkeyVk))
+        {
+            RegisterOverlayHotkey();
+            return;
+        }
+
+        if (e.PropertyName == nameof(MainViewModel.SpeedReaderHotkeyVk))
         {
             RegisterSpeedReaderHotkey();
             return;
@@ -549,21 +582,29 @@ public partial class MainWindow : Window
             System.Windows.Forms.ToolTipIcon.Warning));
     }
 
+    private void OnActionTargetLost()
+    {
+        Dispatcher.BeginInvoke(() => _trayIcon?.ShowBalloonTip(
+            5000,
+            "Action stopped",
+            "The program you were using was no longer in front, so StreamDecky stopped instead of typing somewhere else. "
+                + "Click that program, then open the overlay with the hotkey.",
+            System.Windows.Forms.ToolTipIcon.Warning));
+    }
+
     protected override void OnSourceInitialized(EventArgs e)
     {
         base.OnSourceInitialized(e);
         var hwnd = new WindowInteropHelper(this).Handle;
         _hwndSource = HwndSource.FromHwnd(hwnd);
         _hwndSource?.AddHook(WndProc);
-        _globalHotkeyRegistered = _hotkeyController.Register(this, HOTKEY_ID, _viewModel.HotkeyModifiers, _viewModel.HotkeyVk);
-        NotifyIfHotkeyUnavailable();
+        RegisterOverlayHotkey();
         RegisterSpeedReaderHotkey();
 
         // Fallback path: some games (raw-input titles like Doom: The Dark Ages)
         // suppress WM_HOTKEY delivery while they have focus. The raw-input sink
         // still receives every keystroke, so the hotkey keeps working there.
         _rawInputSinkRegistered = RawInputInterop.RegisterKeyboardSink(hwnd);
-        ConfigureRawInputHotkeyMatcher();
 
         if (_startHiddenInTray)
             HideToTray();
@@ -1058,8 +1099,7 @@ public partial class MainWindow : Window
         DisposeGamepadTogglePolling();
         _viewModel.Dispose();
         DisposeTrayIcon();
-        _hotkeyController.Unregister(this, HOTKEY_ID);
-        _hotkeyController.Unregister(this, SPEED_READER_HOTKEY_ID);
+        UnregisterHotkeys();
         _speedReaderController.Close();
         RawInputInterop.UnregisterKeyboardSink();
         _hwndSource?.RemoveHook(WndProc);

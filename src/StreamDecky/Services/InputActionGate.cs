@@ -1,4 +1,5 @@
 using StreamDecky.Admin;
+using StreamDecky.Helpers;
 
 namespace StreamDecky.Services;
 
@@ -18,6 +19,13 @@ internal static class InputActionGate
     /// </summary>
     public static event Action<string, int>? KeysSentToElevatedProgram;
 
+    /// <summary>Raised when an action stopped because its <see cref="InputTarget"/> lost focus.</summary>
+    public static event Action? TargetLost;
+
+    /// <summary>
+    /// Runs <paramref name="operation"/> once earlier actions are done. An
+    /// <see cref="InputTargetLostException"/> ends it and raises <see cref="TargetLost"/>.
+    /// </summary>
     public static async Task RunAsync(Func<Task> operation)
     {
         await Semaphore.WaitAsync().ConfigureAwait(false);
@@ -25,6 +33,11 @@ internal static class InputActionGate
         {
             await operation().ConfigureAwait(false);
             ReportElevatedTarget();
+        }
+        catch (InputTargetLostException ex)
+        {
+            AppDiagnostics.Warning($"An action was stopped. {ex.Message}");
+            TargetLost?.Invoke();
         }
         finally
         {
