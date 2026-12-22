@@ -36,4 +36,12 @@ jobs:
 
       - name: Build and run tests
         shell: pwsh
-        run: dotnet test $env:SOLUTION_PATH -c Release --no-restore
+        run: dotnet test $env:SOLUTION_PATH -c Release --no-restore --blame
+
+      - name: Show why the test process crashed
+        # The test run names the tests that were running, but not the exception or the faulting module.
+        if: failure()
+        shell: pwsh
+        run: |
+          Get-WinEvent -FilterHashtable @{ LogName = "Application"; ProviderName = ".NET Runtime", "Application Error" } -MaxEvents 5 -ErrorAction SilentlyContinue |
+            ForEach-Object { Write-Host "$($_.TimeCreated) $($_.ProviderName)`n$($_.Message)`n" }
