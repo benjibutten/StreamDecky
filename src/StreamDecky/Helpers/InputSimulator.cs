@@ -31,6 +31,8 @@ public static class InputSimulator
     private const ushort VK_SHIFT = 0x10;
     private const ushort VK_CONTROL = 0x11;
     private const ushort VK_MENU = 0x12; // Alt
+    private const ushort VK_LWIN = 0x5B;
+    private const ushort VK_RWIN = 0x5C;
 
     #region Structs
 
@@ -189,7 +191,8 @@ public static class InputSimulator
     /// <summary>
     /// Type text character-by-character using scan-code key events for better game compatibility.
     /// Each line break is one press of Enter. Throws <see cref="InputTargetLostException"/>
-    /// before the first character that <paramref name="target"/> would not receive.
+    /// before the first character that <paramref name="target"/> would not receive, and pauses
+    /// while the overlay is open or the user holds Ctrl, Alt or the Windows key.
     /// </summary>
     public static async Task SendTextAsync(string text, InputTarget target, int keyHoldMs = 12, int interKeyDelayMs = 6, bool useNaturalCadence = false)
     {
@@ -199,7 +202,14 @@ public static class InputSimulator
 
         foreach (char c in text.ReplaceLineEndings("\n"))
         {
-            target.ThrowIfLost();
+            await target.EnsureFocusedAsync();
+            // The user's own Ctrl, for example from the overlay hotkey, would turn the letter into a shortcut.
+            while (IsShortcutModifierHeld())
+            {
+                await Task.Delay(10);
+                await target.EnsureFocusedAsync();
+            }
+
             int holdMs = useNaturalCadence ? Random.Shared.Next(8, 20) : keyHoldMs;
             await PressCharAsync(c, FindTextKey(c), holdMs);
 
@@ -238,6 +248,12 @@ public static class InputSimulator
                 await Task.Delay(delayMs);
         }
     }
+
+    private static bool IsShortcutModifierHeld() =>
+        RawInputInterop.IsKeyPressed(VK_CONTROL)
+        || RawInputInterop.IsKeyPressed(VK_MENU)
+        || RawInputInterop.IsKeyPressed(VK_LWIN)
+        || RawInputInterop.IsKeyPressed(VK_RWIN);
 
     /// <summary>
     /// Send Enter key via SendInput (scan code mode).

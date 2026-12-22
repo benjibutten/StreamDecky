@@ -101,6 +101,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private bool _isOverlayOpen;
 
+    /// <summary>True while Settings waits for a new hotkey. The global hotkeys are off meanwhile.</summary>
+    [ObservableProperty]
+    private bool _isRecordingHotkey;
+
     [ObservableProperty]
     private int _buttonVisualVersion;
 
@@ -504,7 +508,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>Where the next action sends its keys. Set anew before every action.</summary>
-    public InputTarget InputTarget { get; set; } = InputTarget.ForWindow(IntPtr.Zero);
+    public InputTarget InputTarget { get; set; } = InputTarget.ForWindow(IntPtr.Zero, isOverlayOpen: () => false);
 
     [RelayCommand]
     private async Task ExecuteButton(ButtonViewModel button)

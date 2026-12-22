@@ -429,7 +429,7 @@ public partial class OverlayWindow : Window
     private void HandOffToPreviousWindow()
     {
         var prevHwnd = _previousForegroundWindow;
-        _viewModel.InputTarget = InputTarget.ForWindow(prevHwnd);
+        _viewModel.InputTarget = InputTarget.ForWindow(prevHwnd, () => _viewModel.IsOverlayOpen);
         CloseOverlay();
 
         if (!OverlayInterop.BelongsToThisProcess(prevHwnd))

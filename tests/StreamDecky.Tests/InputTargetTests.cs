@@ -11,9 +11,10 @@ public sealed class InputTargetTests
     private const uint Chat = 1_000_002;
 
     private uint _foreground = Game;
+    private volatile bool _overlayOpen;
     private readonly InputTarget _sut;
 
-    public InputTargetTests() => _sut = new InputTarget(Game, () => _foreground);
+    public InputTargetTests() => _sut = new InputTarget(Game, () => _foreground, () => _overlayOpen);
 
     [Fact]
     public void ThrowIfLost_ShouldNotThrow_WhenTheTargetHasFocus()
@@ -34,27 +35,68 @@ public sealed class InputTargetTests
     [Fact]
     public void ThrowIfLost_ShouldThrow_WhenTheTargetWindowWasGoneFromTheStart()
     {
-        InputTarget.ForWindow(IntPtr.Zero).Invoking(sut => sut.ThrowIfLost()).Should().Throw<InputTargetLostException>();
+        InputTarget.ForWindow(IntPtr.Zero, () => false).Invoking(sut => sut.ThrowIfLost()).Should().Throw<InputTargetLostException>();
     }
 
     [Fact]
-    public void FollowForeground_ShouldAcceptTheProgramThatHasFocus()
+    public async Task FollowForegroundAsync_ShouldAcceptTheProgramThatHasFocus_WhenTheOverlayIsClosed()
     {
         _foreground = Chat;
 
-        _sut.FollowForeground();
+        await _sut.FollowForegroundAsync();
 
         _sut.Invoking(sut => sut.ThrowIfLost()).Should().NotThrow();
     }
 
     [Fact]
-    public void FollowForeground_ShouldNotMakeStreamDeckyATarget_WhenItHasFocus()
+    public async Task FollowForegroundAsync_ShouldNotMakeStreamDeckyATarget_WhenItHasFocus()
     {
         _foreground = (uint)Environment.ProcessId;
 
-        _sut.FollowForeground();
+        await _sut.FollowForegroundAsync();
 
         _sut.Invoking(sut => sut.ThrowIfLost()).Should().Throw<InputTargetLostException>();
+    }
+
+    [Fact]
+    public async Task EnsureFocusedAsync_ShouldWaitForTheOverlayToClose_WhenItOpensOverTheTarget()
+    {
+        _overlayOpen = true;
+        _foreground = (uint)Environment.ProcessId;
+
+        Task focused = _sut.EnsureFocusedAsync();
+        await Task.Delay(200);
+        focused.IsCompleted.Should().BeFalse();
+
+        _overlayOpen = false;
+        _foreground = Game;
+        await focused.Awaiting(task => task).Should().NotThrowAsync();
+    }
+
+    [Fact]
+    public async Task EnsureFocusedAsync_ShouldThrow_WhenAnotherProgramHasFocusAfterTheOverlayCloses()
+    {
+        _overlayOpen = true;
+        Task focused = _sut.EnsureFocusedAsync();
+
+        _foreground = Chat;
+        _overlayOpen = false;
+
+        await focused.Awaiting(task => task).Should().ThrowAsync<InputTargetLostException>();
+    }
+
+    [Fact]
+    public async Task FollowForegroundAsync_ShouldFollowTheProgramBehindTheOverlay_WhenTheOverlayCloses()
+    {
+        _overlayOpen = true;
+        _foreground = (uint)Environment.ProcessId;
+        Task followed = _sut.FollowForegroundAsync();
+
+        _foreground = Chat;
+        _overlayOpen = false;
+        await followed;
+
+        _sut.Invoking(sut => sut.ThrowIfLost()).Should().NotThrow();
     }
 
     [Fact]

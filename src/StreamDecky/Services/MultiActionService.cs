@@ -43,7 +43,7 @@ public class MultiActionService
         RunDetached(() => InputActionGate.RunAsync(async () =>
         {
             await Task.Delay(500);
-            target.ThrowIfLost();
+            await target.EnsureFocusedAsync();
             await InputSimulator.SendKeyPressAsync(keyText);
         }));
     }
@@ -52,7 +52,7 @@ public class MultiActionService
     {
         // Longer delay for focus transfer to the target window.
         await Task.Delay(500);
-        target.ThrowIfLost();
+        await target.EnsureFocusedAsync();
 
         bool keysSent = false;
         foreach (var step in steps)
@@ -65,8 +65,8 @@ public class MultiActionService
 
             // The previous step may have opened the program that this one is for.
             if (keysSent)
-                target.FollowForeground();
-            target.ThrowIfLost();
+                await target.FollowForegroundAsync();
+            await target.EnsureFocusedAsync();
             keysSent = true;
 
             switch (step.Type)
@@ -124,6 +124,7 @@ public class MultiActionService
             if (!copied)
                 throw new InvalidOperationException("The clipboard is in use by another application; the multi-action was stopped before pasting.");
 
+            // Not a wait: something copied in the overlay meanwhile would be pasted instead.
             target.ThrowIfLost();
             await InputSimulator.SendPasteAsync();
         }
@@ -134,7 +135,7 @@ public class MultiActionService
 
         if (step.PressEnterAfter)
         {
-            target.ThrowIfLost();
+            await target.EnsureFocusedAsync();
             await InputSimulator.SendEnterAsync();
         }
     }

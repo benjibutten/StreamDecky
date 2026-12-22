@@ -30,14 +30,15 @@ public class TextInputActionService
         RunDetached(() => InputActionGate.RunAsync(async () =>
         {
             await Task.Delay(500);
-            target.ThrowIfLost();
+            await target.EnsureFocusedAsync();
             await Application.Current.Dispatcher.InvokeAsync(() => Clipboard.SetText(text));
+            // Not a wait: something copied in the overlay meanwhile would be pasted instead.
             target.ThrowIfLost();
             await InputSimulator.SendPasteAsync();
             if (pressEnter)
             {
                 await Task.Delay(50);
-                target.ThrowIfLost();
+                await target.EnsureFocusedAsync();
                 await InputSimulator.SendEnterAsync();
             }
         }));
@@ -52,7 +53,7 @@ public class TextInputActionService
             if (pressEnter)
             {
                 await Task.Delay(50);
-                target.ThrowIfLost();
+                await target.EnsureFocusedAsync();
                 await InputSimulator.SendEnterAsync();
             }
         }));
