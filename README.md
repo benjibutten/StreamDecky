@@ -75,7 +75,7 @@ sends to the game.
 
 ## Building
 
-You need Windows and the .NET 10 SDK.
+You need Windows and the .NET 11 SDK.
 
 ```powershell
 dotnet restore StreamDecky.slnx
