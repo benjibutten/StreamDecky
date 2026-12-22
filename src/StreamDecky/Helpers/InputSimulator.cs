@@ -15,7 +15,7 @@ public static class InputSimulator
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern short VkKeyScan(char ch);
 
-    [DllImport("user32.dll")]
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern int ToUnicode(uint virtualKey, uint scanCode, byte[] keyState, [Out] char[] buffer, int bufferLength, uint flags);
 
     [DllImport("user32.dll")]
