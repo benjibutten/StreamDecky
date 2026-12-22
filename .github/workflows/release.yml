@@ -127,6 +127,10 @@ jobs:
             -p:InformationalVersion="${{ steps.meta.outputs.version }}+${{ github.sha }}" `
             -o $publishDir
 
+      - name: Check that the published app starts
+        shell: pwsh
+        run: ./scripts/Test-PublishedApp.ps1 -Path "artifacts/publish/$env:RUNTIME_ID/StreamDecky.exe"
+
       - name: Code sign executable when configured
         id: codesign
         shell: pwsh

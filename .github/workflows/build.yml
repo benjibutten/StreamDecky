@@ -75,6 +75,10 @@ jobs:
             -p:InformationalVersion="candidate+${{ github.sha }}" `
             -o $publishDir
 
+      - name: Check that the published app starts
+        shell: pwsh
+        run: ./scripts/Test-PublishedApp.ps1 -Path "artifacts/publish/$env:RUNTIME_ID/StreamDecky.exe"
+
       - name: Package candidate
         shell: pwsh
         run: |
